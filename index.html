@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+<meta name="theme-color" content="#7A2142" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="مربی من" />
+<title>مربی من | مدیریت ورزشکاران</title>
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icon-192.png" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js" crossorigin></script>
+<style>
+  html, body { margin: 0; padding: 0; background: #EDE4E8; overscroll-behavior-y: none; }
+  * { -webkit-tap-highlight-color: transparent; }
+  #root { min-height: 100dvh; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script>
+/* ---------- localStorage-backed shim matching the artifact storage API ---------- */
+window.storage = {
+  async get(key) {
+    const raw = localStorage.getItem("coachapp:" + key);
+    if (raw === null) return null;
+    return { key, value: raw };
+  },
+  async set(key, value) {
+    localStorage.setItem("coachapp:" + key, value);
+    return { key, value };
+  },
+  async delete(key) {
+    localStorage.removeItem("coachapp:" + key);
+    return { key, deleted: true };
+  },
+  async list(prefix) {
+    const p = "coachapp:" + (prefix || "");
+    const keys = Object.keys(localStorage).filter((k) => k.startsWith(p)).map((k) => k.slice(9));
+    return { keys };
+  },
+};
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("service-worker.js").catch(() => {});
+  });
+}
+</script>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef } = React;
+
+/* ---------- minimal inline icon set (replaces lucide-react for standalone use) ---------- */
+function Ic({ children, size = 16, color = "currentColor", strokeWidth = 2, viewBox = "0 0 24 24" }) {
+  return (
+    <svg width={size} height={size} viewBox={viewBox} fill="none" stroke={color}
+         strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      {children}
+    </svg>
+  );
+}
+const Plus = (p) => <Ic {...p}><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></Ic>;
+const Minus = (p) => <Ic {...p}><line x1="5" y1="12" x2="19" y2="12" /></Ic>;
+const X = (p) => <Ic {...p}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></Ic>;
+const Check = (p) => <Ic {...p}><polyline points="20 6 9 17 4 12" /></Ic>;
+const ChevronRight = (p) => <Ic {...p}><polyline points="9 18 15 12 9 6" /></Ic>;
+const ChevronLeft = (p) => <Ic {...p}><polyline points="15 18 9 12 15 6" /></Ic>;
+const Search = (p) => <Ic {...p}><circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></Ic>;
+const Trash2 = (p) => <Ic {...p}><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><line x1="10" y1="11" x2="10" y2="17" /><line x1="14" y1="11" x2="14" y2="17" /></Ic>;
+const Clock = (p) => <Ic {...p}><circle cx="12" cy="12" r="9" /><polyline points="12 7 12 12 15.5 14" /></Ic>;
+const TrendingUp = (p) => <Ic {...p}><polyline points="22 6 13.5 15 8.5 10 2 17" /><polyline points="16 6 22 6 22 12" /></Ic>;
+const TrendingDown = (p) => <Ic {...p}><polyline points="22 17 13.5 8 8.5 13 2 6" /><polyline points="16 17 22 17 22 11" /></Ic>;
+const Target = (p) => <Ic {...p}><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.4" fill={p.color || "currentColor"} /></Ic>;
+const Ruler = (p) => <Ic {...p}><rect x="2.5" y="8" width="19" height="8" rx="1.2" /><line x1="6.5" y1="8" x2="6.5" y2="11" /><line x1="10.5" y1="8" x2="10.5" y2="12" /><line x1="14.5" y1="8" x2="14.5" y2="11" /><line x1="18.5" y1="8" x2="18.5" y2="12" /></Ic>;
+const ClipboardList = (p) => <Ic {...p}><rect x="5" y="3.5" width="14" height="17" rx="2" /><rect x="9" y="1.5" width="6" height="3.5" rx="1" /><line x1="8" y1="10.5" x2="16" y2="10.5" /><line x1="8" y1="14" x2="16" y2="14" /><line x1="8" y1="17.5" x2="12.5" y2="17.5" /></Ic>;
+const Share2 = (p) => <Ic {...p}><circle cx="18" cy="5" r="2.6" /><circle cx="6" cy="12" r="2.6" /><circle cx="18" cy="19" r="2.6" /><line x1="8.3" y1="10.5" x2="15.6" y2="6.6" /><line x1="8.3" y1="13.5" x2="15.6" y2="17.4" /></Ic>;
+const Copy = (p) => <Ic {...p}><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></Ic>;
+const User = (p) => <Ic {...p}><circle cx="12" cy="8" r="3.6" /><path d="M4.5 20.5c0-4 3.4-6.2 7.5-6.2s7.5 2.2 7.5 6.2" /></Ic>;
+const Apple = (p) => <Ic {...p}><path d="M12 8c-4-2-8 1-8 6.2 0 4.6 3.5 8.3 6.3 8.3.9 0 1.4-.4 1.7-.4s.9.4 1.7.4c2.8 0 6.3-3.7 6.3-8.3C20 9 16 6 12 8z" /><path d="M12 8c0-2 1.3-3.6 3-3.6" /></Ic>;
+const Dumbbell = (p) => <Ic {...p}><line x1="6.5" y1="5" x2="6.5" y2="19" /><line x1="17.5" y1="5" x2="17.5" y2="19" /><line x1="2.5" y1="10" x2="2.5" y2="14" /><line x1="21.5" y1="10" x2="21.5" y2="14" /><line x1="6.5" y1="12" x2="17.5" y2="12" /></Ic>;
+
+
+
+
+/* ---------- design tokens ---------- */
+const T = {
+  ink: "#241A1F",
+  paper: "#FBF3F1",
+  card: "#FFFFFF",
+  wine: "#7A2142",
+  wineDeep: "#571731",
+  gold: "#C08829",
+  sage: "#6B8F71",
+  graphite: "#8A7B81",
+  line: "#EADFDC",
+};
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+const todayISO = () => new Date().toISOString().slice(0, 10);
+const addDays = (iso, days) => {
+  const d = new Date(iso);
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+const daysBetween = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);
+const fmtDate = (iso) =>
+  new Date(iso).toLocaleDateString("fa-IR", { year: "numeric", month: "short", day: "numeric" });
+
+const CYCLE_LEN = 60; // 2 months
+
+const GOALS = ["کاهش وزن", "افزایش حجم عضلانی", "تناسب اندام", "آمادگی جسمانی", "توانبخشی / اصلاحی"];
+const LEVELS = ["مبتدی", "متوسط", "پیشرفته"];
+
+/* metrics tracked start→end of every cycle (lower-is-better flag drives color) */
+const METRICS = [
+  { key: "weight", label: "وزن", unit: "kg", lowerBetter: true, emoji: "⚖️" },
+  { key: "bodyFat", label: "درصد چربی", unit: "%", lowerBetter: true, emoji: "🔥" },
+  { key: "waist", label: "دور کمر", unit: "cm", lowerBetter: true, emoji: "📏" },
+  { key: "hip", label: "دور باسن", unit: "cm", lowerBetter: false, emoji: "🍑" },
+  { key: "thigh", label: "دور ران", unit: "cm", lowerBetter: false, emoji: "🦵" },
+  { key: "arm", label: "دور بازو", unit: "cm", lowerBetter: false, emoji: "💪" },
+  { key: "muscle", label: "توده عضلانی", unit: "kg", lowerBetter: false, emoji: "🏋️‍♀️" },
+];
+const emptyMetrics = () =>
+  METRICS.reduce((acc, m) => ({ ...acc, [m.key]: { start: "", end: "" } }), {});
+
+/* weighted goal factors — importance the coach assigns per cycle */
+const GOAL_FACTORS = ["چربی‌سوزی", "فرم‌دهی موضعی", "عضله‌سازی", "افزایش قدرت", "استقامت"];
+const defaultGoalWeights = () => [
+  { id: uid(), label: GOAL_FACTORS[0], weight: 40 },
+  { id: uid(), label: GOAL_FACTORS[1], weight: 30 },
+  { id: uid(), label: GOAL_FACTORS[2], weight: 20 },
+  { id: uid(), label: GOAL_FACTORS[3], weight: 10 },
+];
+
+const emptyAthlete = () => ({
+  id: uid(),
+  name: "",
+  age: "",
+  height: "",
+  level: LEVELS[0],
+  goal: GOALS[0],
+  notes: "",
+  createdAt: todayISO(),
+  measurements: [],
+  cycles: [],
+});
+
+const emptyCycle = (startWeight) => ({
+  id: uid(),
+  startDate: todayISO(),
+  goal: GOALS[0],
+  startWeight: startWeight || "",
+  targetNote: "",
+  metrics: emptyMetrics(),
+  goalWeights: defaultGoalWeights(),
+  targetWeight: "",
+  targetBodyFat: "",
+  workoutDays: [
+    { id: uid(), title: "روز ۱", exercises: [] },
+  ],
+  meals: [
+    { id: uid(), title: "صبحانه", items: "", calories: "" },
+  ],
+  targetCalories: "",
+  targetProtein: "",
+  closed: false,
+  endWeight: "",
+  result: "",
+});
+
+/* ---------- persistence ---------- */
+function useAthletes() {
+  const [athletes, setAthletes] = useState(null);
+  const loaded = useRef(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await window.storage.get("athletes", false);
+        setAthletes(res ? JSON.parse(res.value) : []);
+      } catch {
+        setAthletes([]);
+      }
+      loaded.current = true;
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!loaded.current || athletes === null) return;
+    window.storage.set("athletes", JSON.stringify(athletes), false).catch(() => {});
+  }, [athletes]);
+
+  return [athletes, setAthletes];
+}
+
+/* ---------- small UI atoms ---------- */
+function TopBar({ title, onBack, right }) {
+  return (
+    <div
+      className="flex items-center justify-between px-4 h-14 shrink-0"
+      style={{ background: T.wine, color: "#fff" }}
+    >
+      <div className="flex items-center gap-2">
+        {onBack && (
+          <button onClick={onBack} className="p-1 -mr-1 rounded-full active:bg-white/10">
+            <ChevronRight size={22} />
+          </button>
+        )}
+        <span className="font-bold text-base">{title}</span>
+      </div>
+      <div>{right}</div>
+    </div>
+  );
+}
+
+function Field({ label, children }) {
+  return (
+    <label className="block mb-3">
+      <span className="block text-xs font-bold mb-1" style={{ color: T.graphite }}>
+        {label}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+const inputCls =
+  "w-full rounded-xl px-3 py-2 text-sm outline-none border focus:ring-2";
+function inputStyle() {
+  return { borderColor: T.line, background: "#fff", color: T.ink };
+}
+
+function Pill({ active, children, onClick }) {
+  return (
+    <button
+      onClick={onClick}
+      className="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap"
+      style={
+        active
+          ? { background: T.wine, color: "#fff" }
+          : { background: "#fff", color: T.graphite, border: `1px solid ${T.line}` }
+      }
+    >
+      {children}
+    </button>
+  );
+}
+
+/* cycle ring — signature element: shows elapsed/remaining days of the 2-month cycle */
+function CycleRing({ pct, size = 54, label, sub }) {
+  const r = (size - 8) / 2;
+  const c = 2 * Math.PI * r;
+  const dash = c * Math.min(Math.max(pct, 0), 1);
+  return (
+    <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
+      <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }}>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={T.line} strokeWidth="6" />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={T.gold}
+          strokeWidth="6"
+          strokeDasharray={`${dash} ${c}`}
+          strokeLinecap="round"
+        />
+      </svg>
+      <div className="absolute flex flex-col items-center leading-none">
+        <span className="font-black" style={{ fontSize: size * 0.24, color: T.wineDeep }}>
+          {label}
+        </span>
+        {sub && (
+          <span style={{ fontSize: size * 0.14, color: T.graphite }} className="font-bold">
+            {sub}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function EmptyState({ icon: Icon, text, action }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-14 px-6 text-center">
+      <div
+        className="w-14 h-14 rounded-full flex items-center justify-center mb-3"
+        style={{ background: T.paper, border: `1px solid ${T.line}` }}
+      >
+        <Icon size={22} color={T.wine} />
+      </div>
+      <p className="text-sm mb-3" style={{ color: T.graphite }}>
+        {text}
+      </p>
+      {action}
+    </div>
+  );
+}
+
+/* ---------- Dashboard ---------- */
+function Dashboard({ athletes, onOpen, onAdd }) {
+  const [q, setQ] = useState("");
+  const list = athletes.filter((a) => a.name.includes(q));
+
+  return (
+    <div className="flex flex-col h-full" style={{ background: T.paper }}>
+      <TopBar title="مربی من" right={<span className="text-xs font-bold opacity-90">{athletes.length} ورزشکار</span>} />
+      <div className="p-3">
+        <div
+          className="flex items-center gap-2 rounded-xl px-3 py-2"
+          style={{ background: "#fff", border: `1px solid ${T.line}` }}
+        >
+          <Search size={16} color={T.graphite} />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="جستجوی ورزشکار..."
+            className="flex-1 text-sm outline-none bg-transparent"
+            style={{ color: T.ink }}
+          />
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-3 pb-24">
+        {list.length === 0 ? (
+          <EmptyState
+            icon={User}
+            text={athletes.length === 0 ? "هنوز ورزشکاری اضافه نکرده‌اید" : "چیزی پیدا نشد"}
+          />
+        ) : (
+          <div className="flex flex-col gap-2">
+            {list.map((a) => {
+              const cur = a.cycles.find((c) => !c.closed);
+              let pct = 0, dayLabel = "—", sub = "بدون دوره";
+              if (cur) {
+                const elapsed = daysBetween(cur.startDate, todayISO());
+                pct = elapsed / CYCLE_LEN;
+                const remain = Math.max(CYCLE_LEN - elapsed, 0);
+                dayLabel = remain;
+                sub = "روز مانده";
+              }
+              const due = cur && daysBetween(cur.startDate, todayISO()) >= CYCLE_LEN;
+              return (
+                <button
+                  key={a.id}
+                  onClick={() => onOpen(a.id)}
+                  className="flex items-center gap-3 rounded-2xl p-3 text-right"
+                  style={{ background: T.card, border: `1px solid ${T.line}` }}
+                >
+                  <CycleRing pct={cur ? pct : 0} label={dayLabel} sub={sub} />
+                  <div className="flex-1 min-w-0">
+                    <div className="font-bold text-sm truncate" style={{ color: T.ink }}>{a.name || "بدون نام"}</div>
+                    <div className="text-xs mt-0.5" style={{ color: T.graphite }}>{a.goal}</div>
+                    {due && (
+                      <div
+                        className="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full"
+                        style={{ background: "#F6E9D8", color: T.gold }}
+                      >
+                        زمان بازبینی دوره رسیده
+                      </div>
+                    )}
+                  </div>
+                  <ChevronLeft size={18} color={T.graphite} />
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <button
+        onClick={onAdd}
+        className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full px-5 py-3 flex items-center gap-2 font-bold text-sm shadow-lg"
+        style={{ background: T.wine, color: "#fff" }}
+      >
+        <Plus size={18} /> ورزشکار جدید
+      </button>
+    </div>
+  );
+}
+
+/* ---------- Add athlete ---------- */
+function AthleteForm({ initial, onSave, onCancel }) {
+  const [f, setF] = useState(initial);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+
+  return (
+    <div className="flex flex-col h-full" style={{ background: T.paper }}>
+      <TopBar title="ورزشکار جدید" onBack={onCancel} />
+      <div className="flex-1 overflow-y-auto p-4">
+        <Field label="نام و نام خانوادگی">
+          <input className={inputCls} style={inputStyle()} value={f.name} onChange={set("name")} placeholder="مثلاً سارا محمدی" />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="سن">
+            <input className={inputCls} style={inputStyle()} value={f.age} onChange={set("age")} inputMode="numeric" />
+          </Field>
+          <Field label="قد (cm)">
+            <input className={inputCls} style={inputStyle()} value={f.height} onChange={set("height")} inputMode="numeric" />
+          </Field>
+        </div>
+        <Field label="سطح تمرینی">
+          <div className="flex gap-2">
+            {LEVELS.map((l) => (
+              <Pill key={l} active={f.level === l} onClick={() => setF({ ...f, level: l })}>{l}</Pill>
+            ))}
+          </div>
+        </Field>
+        <Field label="هدف اصلی">
+          <div className="flex flex-wrap gap-2">
+            {GOALS.map((g) => (
+              <Pill key={g} active={f.goal === g} onClick={() => setF({ ...f, goal: g })}>{g}</Pill>
+            ))}
+          </div>
+        </Field>
+        <Field label="یادداشت (سابقه پزشکی، محدودیت‌ها...)">
+          <textarea className={inputCls} style={inputStyle()} rows={3} value={f.notes} onChange={set("notes")} />
+        </Field>
+      </div>
+      <div className="p-4">
+        <button
+          disabled={!f.name.trim()}
+          onClick={() => onSave(f)}
+          className="w-full rounded-xl py-3 font-bold text-sm disabled:opacity-40"
+          style={{ background: T.wine, color: "#fff" }}
+        >
+          ذخیره ورزشکار
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- New cycle form ---------- */
+function CycleForm({ athlete, prevCycle, onSave, onCancel }) {
+  const [f, setF] = useState(() => {
+    const c = emptyCycle(prevCycle?.endWeight || prevCycle?.startWeight || "");
+    if (prevCycle) {
+      c.goal = prevCycle.goal;
+      c.workoutDays = prevCycle.workoutDays.map((d) => ({ ...d, id: uid(), exercises: d.exercises.map((e) => ({ ...e, id: uid() })) }));
+      c.meals = prevCycle.meals.map((m) => ({ ...m, id: uid() }));
+      c.targetCalories = prevCycle.targetCalories;
+      c.targetProtein = prevCycle.targetProtein;
+      c.goalWeights = prevCycle.goalWeights.map((g) => ({ ...g, id: uid() }));
+      // carry the previous end-measurements forward as this cycle's start point
+      METRICS.forEach((m) => {
+        c.metrics[m.key].start = prevCycle.metrics?.[m.key]?.end || "";
+      });
+      c.startWeight = prevCycle.endWeight || prevCycle.startWeight || "";
+      c.metrics.weight.start = c.startWeight;
+    }
+    return c;
+  });
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const setMetric = (key, val) => setF({ ...f, metrics: { ...f.metrics, [key]: { ...f.metrics[key], start: val } } });
+
+  const weightSum = f.goalWeights.reduce((s, g) => s + (parseInt(g.weight) || 0), 0);
+  const setGoalWeight = (id, val) =>
+    setF({ ...f, goalWeights: f.goalWeights.map((g) => (g.id === id ? { ...g, weight: val } : g)) });
+  const setGoalLabel = (id, label) =>
+    setF({ ...f, goalWeights: f.goalWeights.map((g) => (g.id === id ? { ...g, label } : g)) });
+  const removeGoalFactor = (id) => setF({ ...f, goalWeights: f.goalWeights.filter((g) => g.id !== id) });
+  const addGoalFactor = () =>
+    setF({ ...f, goalWeights: [...f.goalWeights, { id: uid(), label: "", weight: 0 }] });
+
+  return (
+    <div className="flex flex-col h-full" style={{ background: T.paper }}>
+      <TopBar title={prevCycle ? "شروع دورهٔ جدید" : "تعریف دوره اول"} onBack={onCancel} />
+      <div className="flex-1 overflow-y-auto p-4">
+        {prevCycle && (
+          <div className="rounded-xl p-3 mb-4 text-xs" style={{ background: "#F6E9D8", color: T.wineDeep }}>
+            برنامه و اهداف دورهٔ قبل به‌عنوان نقطهٔ شروع کپی شد؛ اندازه‌گیری پایان دورهٔ قبل هم به‌صورت خودکار به‌عنوان مقدار شروع این دوره ثبت شده.
+          </div>
+        )}
+
+        <div className="text-xs font-black mb-2 flex items-center gap-1.5" style={{ color: T.wine }}>
+          <ClipboardList size={14} /> ارزیابی شروع دوره
+        </div>
+        <div className="grid grid-cols-2 gap-2 mb-4">
+          {METRICS.map((m) => (
+            <div key={m.key} className="rounded-xl p-2.5" style={{ background: T.card, border: `1px solid ${T.line}` }}>
+              <span className="block text-[11px] font-bold mb-1" style={{ color: T.graphite }}>{m.emoji} {m.label} ({m.unit})</span>
+              <input
+                className="w-full text-sm font-black outline-none bg-transparent"
+                style={{ color: T.wineDeep }}
+                value={f.metrics[m.key].start}
+                onChange={(e) => {
+                  setMetric(m.key, e.target.value);
+                  if (m.key === "weight") setF((prev) => ({ ...prev, startWeight: e.target.value }));
+                }}
+                inputMode="decimal"
+              />
+            </div>
+          ))}
+        </div>
+
+        <Field label="هدف کلی این دوره">
+          <div className="flex flex-wrap gap-2">
+            {GOALS.map((g) => (
+              <Pill key={g} active={f.goal === g} onClick={() => setF({ ...f, goal: g })}>{g}</Pill>
+            ))}
+          </div>
+        </Field>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="هدف عددی وزن (kg)">
+            <input className={inputCls} style={inputStyle()} value={f.targetWeight} onChange={set("targetWeight")} inputMode="decimal" />
+          </Field>
+          <Field label="هدف عددی درصد چربی">
+            <input className={inputCls} style={inputStyle()} value={f.targetBodyFat} onChange={set("targetBodyFat")} inputMode="decimal" />
+          </Field>
+        </div>
+
+        <div className="flex items-center justify-between mt-1 mb-2">
+          <span className="text-xs font-black" style={{ color: T.wine }}>وزن‌دهی اهداف (باید مجموعاً ۱۰۰٪ شود)</span>
+          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: weightSum === 100 ? "#E3EDE4" : "#F6E9D8", color: weightSum === 100 ? T.sage : T.gold }}>
+            {weightSum}٪
+          </span>
+        </div>
+        <div className="flex flex-col gap-2 mb-4">
+          {f.goalWeights.map((g) => (
+            <div key={g.id} className="rounded-xl p-2 flex items-center gap-2" style={{ background: T.card, border: `1px solid ${T.line}` }}>
+              <input
+                value={g.label}
+                onChange={(e) => setGoalLabel(g.id, e.target.value)}
+                placeholder="نام هدف"
+                className="flex-1 text-xs font-bold outline-none bg-transparent"
+                style={{ color: T.ink }}
+              />
+              <input
+                value={g.weight}
+                onChange={(e) => setGoalWeight(g.id, e.target.value.replace(/[^0-9]/g, ""))}
+                inputMode="numeric"
+                className="w-14 text-xs rounded-lg px-2 py-1 border outline-none text-center font-bold"
+                style={inputStyle()}
+              />
+              <span className="text-[11px]" style={{ color: T.graphite }}>٪</span>
+              <button onClick={() => removeGoalFactor(g.id)}><X size={13} color={T.graphite} /></button>
+            </div>
+          ))}
+          <button
+            onClick={addGoalFactor}
+            className="w-full rounded-xl py-1.5 text-xs font-bold flex items-center justify-center gap-1"
+            style={{ border: `1px dashed ${T.line}`, color: T.wine }}
+          >
+            <Plus size={13} /> افزودن هدف
+          </button>
+        </div>
+
+        <Field label="نتیجهٔ مورد انتظار / نکتهٔ خاص دوره">
+          <textarea className={inputCls} style={inputStyle()} rows={2} value={f.targetNote} onChange={set("targetNote")} placeholder="مثلاً تمرکز روی پایین‌تنه، رفع کمردرد و..." />
+        </Field>
+      </div>
+      <div className="p-4">
+        <button
+          onClick={() => onSave(f)}
+          className="w-full rounded-xl py-3 font-bold text-sm"
+          style={{ background: T.wine, color: "#fff" }}
+        >
+          ایجاد دوره و رفتن به برنامه
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- workout tab ---------- */
+function WorkoutTab({ cycle, onChange }) {
+  const [openDay, setOpenDay] = useState(cycle.workoutDays[0]?.id);
+
+  const addDay = () => {
+    const nd = { id: uid(), title: `روز ${cycle.workoutDays.length + 1}`, exercises: [] };
+    onChange({ ...cycle, workoutDays: [...cycle.workoutDays, nd] });
+    setOpenDay(nd.id);
+  };
+  const removeDay = (id) => onChange({ ...cycle, workoutDays: cycle.workoutDays.filter((d) => d.id !== id) });
+  const renameDay = (id, title) =>
+    onChange({ ...cycle, workoutDays: cycle.workoutDays.map((d) => (d.id === id ? { ...d, title } : d)) });
+  const addExercise = (dayId) =>
+    onChange({
+      ...cycle,
+      workoutDays: cycle.workoutDays.map((d) =>
+        d.id === dayId ? { ...d, exercises: [...d.exercises, { id: uid(), name: "", sets: "", reps: "", notes: "" }] } : d
+      ),
+    });
+  const updateExercise = (dayId, exId, patch) =>
+    onChange({
+      ...cycle,
+      workoutDays: cycle.workoutDays.map((d) =>
+        d.id !== dayId ? d : { ...d, exercises: d.exercises.map((e) => (e.id === exId ? { ...e, ...patch } : e)) }
+      ),
+    });
+  const removeExercise = (dayId, exId) =>
+    onChange({
+      ...cycle,
+      workoutDays: cycle.workoutDays.map((d) => (d.id !== dayId ? d : { ...d, exercises: d.exercises.filter((e) => e.id !== exId) })),
+    });
+
+  return (
+    <div className="p-3">
+      <div className="flex gap-2 overflow-x-auto pb-2 mb-2">
+        {cycle.workoutDays.map((d) => (
+          <Pill key={d.id} active={openDay === d.id} onClick={() => setOpenDay(d.id)}>{d.title}</Pill>
+        ))}
+        <button onClick={addDay} className="px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1" style={{ border: `1px dashed ${T.wine}`, color: T.wine }}>
+          <Plus size={13} /> روز
+        </button>
+      </div>
+
+      {cycle.workoutDays.map((d) =>
+        d.id !== openDay ? null : (
+          <div key={d.id} className="rounded-2xl p-3" style={{ background: T.card, border: `1px solid ${T.line}` }}>
+            <div className="flex items-center gap-2 mb-3">
+              <input
+                value={d.title}
+                onChange={(e) => renameDay(d.id, e.target.value)}
+                className="flex-1 font-bold text-sm outline-none bg-transparent"
+                style={{ color: T.wineDeep }}
+              />
+              {cycle.workoutDays.length > 1 && (
+                <button onClick={() => removeDay(d.id)}><Trash2 size={15} color={T.graphite} /></button>
+              )}
+            </div>
+
+            {d.exercises.length === 0 && (
+              <p className="text-xs mb-2" style={{ color: T.graphite }}>حرکتی اضافه نشده.</p>
+            )}
+
+            <div className="flex flex-col gap-2">
+              {d.exercises.map((ex) => (
+                <div key={ex.id} className="rounded-xl p-2" style={{ background: T.paper }}>
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <input
+                      placeholder="نام حرکت"
+                      value={ex.name}
+                      onChange={(e) => updateExercise(d.id, ex.id, { name: e.target.value })}
+                      className="flex-1 text-sm font-bold outline-none bg-transparent"
+                      style={{ color: T.ink }}
+                    />
+                    <button onClick={() => removeExercise(d.id, ex.id)}><X size={14} color={T.graphite} /></button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      placeholder="ست × تکرار (مثلاً ۳×۱۲)"
+                      value={ex.sets}
+                      onChange={(e) => updateExercise(d.id, ex.id, { sets: e.target.value })}
+                      className="text-xs rounded-lg px-2 py-1.5 outline-none border"
+                      style={inputStyle()}
+                    />
+                    <input
+                      placeholder="استراحت / شدت"
+                      value={ex.reps}
+                      onChange={(e) => updateExercise(d.id, ex.id, { reps: e.target.value })}
+                      className="text-xs rounded-lg px-2 py-1.5 outline-none border"
+                      style={inputStyle()}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <button
+              onClick={() => addExercise(d.id)}
+              className="mt-2 w-full rounded-xl py-2 text-xs font-bold flex items-center justify-center gap-1"
+              style={{ border: `1px dashed ${T.line}`, color: T.wine }}
+            >
+              <Plus size={13} /> افزودن حرکت
+            </button>
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+/* ---------- diet tab ---------- */
+function DietTab({ cycle, onChange }) {
+  const addMeal = () => onChange({ ...cycle, meals: [...cycle.meals, { id: uid(), title: `وعده ${cycle.meals.length + 1}`, items: "", calories: "" }] });
+  const updateMeal = (id, patch) => onChange({ ...cycle, meals: cycle.meals.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
+  const removeMeal = (id) => onChange({ ...cycle, meals: cycle.meals.filter((m) => m.id !== id) });
+
+  return (
+    <div className="p-3">
+      <div className="grid grid-cols-2 gap-3 mb-3">
+        <div className="rounded-xl p-3" style={{ background: T.card, border: `1px solid ${T.line}` }}>
+          <span className="block text-[11px] font-bold mb-1" style={{ color: T.graphite }}>کالری هدف روزانه</span>
+          <input
+            value={cycle.targetCalories}
+            onChange={(e) => onChange({ ...cycle, targetCalories: e.target.value })}
+            inputMode="numeric"
+            className="w-full text-sm font-black outline-none bg-transparent"
+            style={{ color: T.wineDeep }}
+            placeholder="مثلاً ۱۸۰۰"
+          />
+        </div>
+        <div className="rounded-xl p-3" style={{ background: T.card, border: `1px solid ${T.line}` }}>
+          <span className="block text-[11px] font-bold mb-1" style={{ color: T.graphite }}>پروتئین هدف (گرم)</span>
+          <input
+            value={cycle.targetProtein}
+            onChange={(e) => onChange({ ...cycle, targetProtein: e.target.value })}
+            inputMode="numeric"
+            className="w-full text-sm font-black outline-none bg-transparent"
+            style={{ color: T.wineDeep }}
+            placeholder="مثلاً ۱۱۰"
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        {cycle.meals.map((m) => (
+          <div key={m.id} className="rounded-2xl p-3" style={{ background: T.card, border: `1px solid ${T.line}` }}>
+            <div className="flex items-center gap-2 mb-1.5">
+              <input
+                value={m.title}
+                onChange={(e) => updateMeal(m.id, { title: e.target.value })}
+                className="flex-1 font-bold text-sm outline-none bg-transparent"
+                style={{ color: T.wineDeep }}
+              />
+              <input
+                value={m.calories}
+                onChange={(e) => updateMeal(m.id, { calories: e.target.value })}
+                placeholder="کالری"
+                inputMode="numeric"
+                className="w-16 text-xs rounded-lg px-2 py-1 border outline-none text-center"
+                style={inputStyle()}
+              />
+              <button onClick={() => removeMeal(m.id)}><X size={14} color={T.graphite} /></button>
+            </div>
+            <textarea
+              value={m.items}
+              onChange={(e) => updateMeal(m.id, { items: e.target.value })}
+              rows={2}
+              placeholder="اقلام غذایی و مقادیر..."
+              className="w-full text-xs rounded-lg px-2 py-1.5 border outline-none"
+              style={inputStyle()}
+            />
+          </div>
+        ))}
+      </div>
+
+      <button
+        onClick={addMeal}
+        className="mt-2 w-full rounded-xl py-2 text-xs font-bold flex items-center justify-center gap-1"
+        style={{ border: `1px dashed ${T.line}`, color: T.wine }}
+      >
+        <Plus size={13} /> افزودن وعده
+      </button>
+    </div>
+  );
+}
+
+/* ---------- history tab ---------- */
+function HistoryTab({ athlete, onShare }) {
+  const closed = athlete.cycles.filter((c) => c.closed);
+  if (closed.length === 0)
+    return <EmptyState icon={Clock} text="هنوز دورهٔ بسته‌شده‌ای وجود ندارد." />;
+  return (
+    <div className="p-3 flex flex-col gap-2">
+      {closed.slice().reverse().map((c) => (
+        <div key={c.id} className="rounded-2xl p-3" style={{ background: T.card, border: `1px solid ${T.line}` }}>
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-bold" style={{ color: T.wineDeep }}>{fmtDate(c.startDate)} تا {fmtDate(addDays(c.startDate, CYCLE_LEN))}</span>
+            <span className="text-[11px]" style={{ color: T.graphite }}>{c.goal}</span>
+          </div>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1 mb-2">
+            {METRICS.map((m) => {
+              const s = parseFloat(c.metrics?.[m.key]?.start);
+              const e = parseFloat(c.metrics?.[m.key]?.end);
+              if (isNaN(s) && isNaN(e)) return null;
+              const delta = (isNaN(e) ? 0 : e) - (isNaN(s) ? 0 : s);
+              const good = m.lowerBetter ? delta < 0 : delta > 0;
+              return (
+                <div key={m.key} className="flex items-center justify-between text-[11px]">
+                  <span style={{ color: T.graphite }}>{m.emoji} {m.label}</span>
+                  <span className="font-bold" style={{ color: delta === 0 ? T.graphite : good ? T.sage : T.gold }}>
+                    {s || "—"}→{e || "—"} {!isNaN(delta) && delta !== 0 && `(${delta > 0 ? "+" : ""}${delta.toFixed(1)})`}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          {c.result && <p className="text-xs mb-2" style={{ color: T.ink }}>{c.result}</p>}
+          <button
+            onClick={() => onShare(c)}
+            className="w-full rounded-xl py-1.5 text-xs font-bold flex items-center justify-center gap-1.5"
+            style={{ border: `1px solid ${T.line}`, color: T.wine }}
+          >
+            <Share2 size={13} /> ساخت گزارش قابل‌ارسال
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- assessment tab: start→now/end comparison + weighted goal breakdown ---------- */
+function AssessmentTab({ cycle }) {
+  return (
+    <div className="p-3 flex flex-col gap-3">
+      <div className="rounded-2xl p-3" style={{ background: T.card, border: `1px solid ${T.line}` }}>
+        <div className="text-xs font-black mb-2" style={{ color: T.wine }}>مقایسهٔ شاخص‌های بدنی</div>
+        <div className="flex flex-col gap-2">
+          {METRICS.map((m) => {
+            const s = parseFloat(cycle.metrics?.[m.key]?.start);
+            const e = parseFloat(cycle.metrics?.[m.key]?.end);
+            const hasEnd = !isNaN(e);
+            const delta = hasEnd && !isNaN(s) ? e - s : null;
+            const good = delta !== null && (m.lowerBetter ? delta < 0 : delta > 0);
+            return (
+              <div key={m.key} className="flex items-center justify-between rounded-xl px-3 py-2" style={{ background: T.paper }}>
+                <span className="text-xs font-bold" style={{ color: T.ink }}>{m.emoji} {m.label}</span>
+                <div className="flex items-center gap-1.5 text-xs">
+                  <span style={{ color: T.graphite }}>{isNaN(s) ? "—" : s}</span>
+                  <ChevronLeft size={12} color={T.graphite} />
+                  <span className="font-bold" style={{ color: T.wineDeep }}>{hasEnd ? e : "در حال دوره"}</span>
+                  {delta !== null && (
+                    <span className="font-black flex items-center gap-0.5" style={{ color: good ? T.sage : T.gold }}>
+                      {delta > 0 ? <TrendingUp size={12} /> : delta < 0 ? <TrendingDown size={12} /> : <Minus size={12} />}
+                      {delta > 0 ? "+" : ""}{delta.toFixed(1)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {(cycle.targetWeight || cycle.targetBodyFat) && (
+        <div className="rounded-2xl p-3" style={{ background: T.card, border: `1px solid ${T.line}` }}>
+          <div className="text-xs font-black mb-2" style={{ color: T.wine }}>هدف عددی این دوره</div>
+          <div className="flex gap-4 text-xs">
+            {cycle.targetWeight && <span style={{ color: T.ink }}>وزن هدف: <b>{cycle.targetWeight}</b> kg</span>}
+            {cycle.targetBodyFat && <span style={{ color: T.ink }}>چربی هدف: <b>{cycle.targetBodyFat}</b>٪</span>}
+          </div>
+        </div>
+      )}
+
+      <div className="rounded-2xl p-3" style={{ background: T.card, border: `1px solid ${T.line}` }}>
+        <div className="text-xs font-black mb-2" style={{ color: T.wine }}>وزن‌دهی اهداف دوره</div>
+        <div className="flex flex-col gap-2">
+          {(cycle.goalWeights || []).map((g) => (
+            <div key={g.id}>
+              <div className="flex items-center justify-between text-[11px] mb-0.5">
+                <span style={{ color: T.ink }}>{g.label || "—"}</span>
+                <span className="font-bold" style={{ color: T.graphite }}>{g.weight}٪</span>
+              </div>
+              <div className="w-full h-1.5 rounded-full" style={{ background: T.line }}>
+                <div className="h-1.5 rounded-full" style={{ width: `${g.weight}%`, background: T.gold }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- shareable report card ---------- */
+function ReportCard({ athlete, cycle, onClose }) {
+  const [copied, setCopied] = useState(false);
+
+  const lines = METRICS.map((m) => {
+    const s = cycle.metrics?.[m.key]?.start;
+    const e = cycle.metrics?.[m.key]?.end;
+    if (!s && !e) return null;
+    return `${m.emoji} ${m.label}\n${s || "—"} ← ${e || "—"} ${m.unit}`;
+  }).filter(Boolean);
+
+  const shareText = [
+    `گزارش پیشرفت ${athlete.name}`,
+    `${fmtDate(cycle.startDate)} تا ${fmtDate(addDays(cycle.startDate, CYCLE_LEN))} · ${cycle.goal}`,
+    "",
+    ...lines,
+    "",
+    cycle.result || "",
+  ].join("\n");
+
+  const copyText = async () => {
+    try {
+      await navigator.clipboard.writeText(shareText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {}
+  };
+
+  return (
+    <div className="absolute inset-0 z-20 flex items-end" style={{ background: "rgba(36,26,31,0.55)" }}>
+      <div className="w-full rounded-t-3xl p-4 overflow-y-auto" style={{ background: T.paper, maxHeight: "92%" }}>
+        <div className="flex items-center justify-between mb-3">
+          <span className="font-bold text-sm" style={{ color: T.wineDeep }}>گزارش قابل‌ارسال</span>
+          <button onClick={onClose}><X size={18} color={T.graphite} /></button>
+        </div>
+
+        <div
+          className="rounded-2xl p-4 mb-3"
+          style={{ background: `linear-gradient(160deg, ${T.wine}, ${T.wineDeep})`, color: "#fff" }}
+        >
+          <div className="text-[11px] font-bold opacity-80 mb-0.5">گزارش پیشرفت</div>
+          <div className="text-lg font-black mb-1">{athlete.name}</div>
+          <div className="text-[11px] opacity-80 mb-3">
+            {fmtDate(cycle.startDate)} تا {fmtDate(addDays(cycle.startDate, CYCLE_LEN))} · {cycle.goal}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {METRICS.map((m) => {
+              const s = cycle.metrics?.[m.key]?.start;
+              const e = cycle.metrics?.[m.key]?.end;
+              if (!s && !e) return null;
+              return (
+                <div key={m.key} className="rounded-xl p-2" style={{ background: "rgba(255,255,255,0.12)" }}>
+                  <div className="text-[11px] opacity-85">{m.emoji} {m.label}</div>
+                  <div className="text-sm font-black">{s || "—"} ← {e || "—"} <span className="text-[10px] font-bold opacity-70">{m.unit}</span></div>
+                </div>
+              );
+            })}
+          </div>
+          {cycle.result && (
+            <div className="mt-3 text-xs leading-5 rounded-xl p-2.5" style={{ background: "rgba(255,255,255,0.12)" }}>
+              {cycle.result}
+            </div>
+          )}
+        </div>
+
+        <button
+          onClick={copyText}
+          className="w-full rounded-xl py-3 font-bold text-sm flex items-center justify-center gap-2"
+          style={{ background: copied ? T.sage : T.wine, color: "#fff" }}
+        >
+          {copied ? <Check size={16} /> : <Copy size={16} />}
+          {copied ? "کپی شد" : "کپی متن برای واتس‌اپ/تلگرام"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- close cycle modal ---------- */
+function CloseCycleModal({ cycle, onClose, onConfirm }) {
+  const [metrics, setMetrics] = useState(() => {
+    const m = {};
+    METRICS.forEach((k) => { m[k.key] = cycle.metrics?.[k.key]?.start || ""; });
+    return m;
+  });
+  const [result, setResult] = useState("");
+  const setM = (key, val) => setMetrics({ ...metrics, [key]: val });
+
+  return (
+    <div className="absolute inset-0 z-20 flex items-end" style={{ background: "rgba(36,26,31,0.5)" }}>
+      <div className="w-full rounded-t-3xl p-4 overflow-y-auto" style={{ background: T.paper, maxHeight: "90%" }}>
+        <div className="flex items-center justify-between mb-3">
+          <span className="font-bold text-sm" style={{ color: T.wineDeep }}>ارزیابی پایان دوره</span>
+          <button onClick={onClose}><X size={18} color={T.graphite} /></button>
+        </div>
+        <div className="grid grid-cols-2 gap-2 mb-3">
+          {METRICS.map((m) => (
+            <div key={m.key} className="rounded-xl p-2.5" style={{ background: T.card, border: `1px solid ${T.line}` }}>
+              <span className="block text-[11px] font-bold mb-1" style={{ color: T.graphite }}>{m.emoji} {m.label} ({m.unit})</span>
+              <input
+                className="w-full text-sm font-black outline-none bg-transparent"
+                style={{ color: T.wineDeep }}
+                value={metrics[m.key]}
+                onChange={(e) => setM(m.key, e.target.value)}
+                inputMode="decimal"
+              />
+            </div>
+          ))}
+        </div>
+        <Field label="خلاصهٔ نتیجه و پیشرفت">
+          <textarea className={inputCls} style={inputStyle()} rows={3} value={result} onChange={(e) => setResult(e.target.value)} placeholder="مثلاً به هدف رسید، دور کمر ۴ سانت کم شد..." />
+        </Field>
+        <button
+          onClick={() => onConfirm(metrics, result)}
+          className="w-full rounded-xl py-3 font-bold text-sm mt-1"
+          style={{ background: T.wine, color: "#fff" }}
+        >
+          بستن دوره و آماده‌سازی دورهٔ بعد
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- athlete detail ---------- */
+function AthleteDetail({ athlete, onBack, onUpdate, onStartCycle }) {
+  const [tab, setTab] = useState("info");
+  const [closing, setClosing] = useState(false);
+  const [reporting, setReporting] = useState(null); // holds a cycle to show the shareable report for
+  const cur = athlete.cycles.find((c) => !c.closed);
+  const lastClosed = athlete.cycles.filter((c) => c.closed).slice(-1)[0];
+  const elapsed = cur ? daysBetween(cur.startDate, todayISO()) : 0;
+  const due = cur && elapsed >= CYCLE_LEN;
+
+  const updateCycle = (patch) => {
+    onUpdate({ ...athlete, cycles: athlete.cycles.map((c) => (c.id === cur.id ? patch : c)) });
+  };
+
+  const confirmClose = (endMetrics, result) => {
+    const newMetrics = { ...cur.metrics };
+    METRICS.forEach((m) => { newMetrics[m.key] = { ...newMetrics[m.key], end: endMetrics[m.key] }; });
+    const closedCycle = { ...cur, closed: true, endWeight: endMetrics.weight, metrics: newMetrics, result };
+    onUpdate({ ...athlete, cycles: athlete.cycles.map((c) => (c.id === cur.id ? closedCycle : c)) });
+    setClosing(false);
+  };
+
+  return (
+    <div className="flex flex-col h-full relative" style={{ background: T.paper }}>
+      <TopBar
+        title={athlete.name}
+        onBack={onBack}
+        right={
+          lastClosed && (
+            <button
+              onClick={() => setReporting(lastClosed)}
+              className="p-1.5 rounded-full active:bg-white/10"
+              title="گزارش قابل‌ارسال"
+            >
+              <Share2 size={17} />
+            </button>
+          )
+        }
+      />
+
+      <div className="p-3">
+        <div className="rounded-2xl p-3 flex items-center gap-3" style={{ background: T.card, border: `1px solid ${T.line}` }}>
+          {cur ? (
+            <>
+              <CycleRing pct={elapsed / CYCLE_LEN} label={Math.max(CYCLE_LEN - elapsed, 0)} sub="روز مانده" size={58} />
+              <div className="flex-1">
+                <div className="text-xs font-bold" style={{ color: T.wineDeep }}>دورهٔ جاری · {cur.goal}</div>
+                <div className="text-[11px] mt-0.5" style={{ color: T.graphite }}>
+                  شروع {fmtDate(cur.startDate)}
+                </div>
+                {due && (
+                  <button
+                    onClick={() => setClosing(true)}
+                    className="mt-1.5 text-[11px] font-bold px-2 py-1 rounded-full"
+                    style={{ background: T.gold, color: "#fff" }}
+                  >
+                    بستن دوره و شروع دورهٔ بعد
+                  </button>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="flex-1 flex items-center justify-between">
+              <span className="text-xs" style={{ color: T.graphite }}>هیچ دورهٔ فعالی وجود ندارد</span>
+              <button
+                onClick={() => onStartCycle(null)}
+                className="text-xs font-bold px-3 py-1.5 rounded-full"
+                style={{ background: T.wine, color: "#fff" }}
+              >
+                شروع اولین دوره
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="flex gap-1 px-3 pb-2 overflow-x-auto">
+        {[
+          ["info", "اطلاعات", User],
+          ["assessment", "ارزیابی", ClipboardList],
+          ["workout", "تمرینی", Dumbbell],
+          ["diet", "غذایی", Apple],
+          ["history", "تاریخچه", Clock],
+        ].map(([k, label, Icon]) => (
+          <button
+            key={k}
+            onClick={() => setTab(k)}
+            className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold"
+            style={tab === k ? { background: T.wine, color: "#fff" } : { color: T.graphite, border: `1px solid ${T.line}`, background: "#fff" }}
+          >
+            <Icon size={13} /> {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex-1 overflow-y-auto pb-6">
+        {tab === "info" && (
+          <div className="p-3 flex flex-col gap-2">
+            <div className="rounded-2xl p-3 grid grid-cols-3 gap-2 text-center" style={{ background: T.card, border: `1px solid ${T.line}` }}>
+              <div><div className="text-[11px]" style={{ color: T.graphite }}>سن</div><div className="font-black text-sm" style={{ color: T.wineDeep }}>{athlete.age || "—"}</div></div>
+              <div><div className="text-[11px]" style={{ color: T.graphite }}>قد</div><div className="font-black text-sm" style={{ color: T.wineDeep }}>{athlete.height || "—"}</div></div>
+              <div><div className="text-[11px]" style={{ color: T.graphite }}>سطح</div><div className="font-black text-sm" style={{ color: T.wineDeep }}>{athlete.level}</div></div>
+            </div>
+            <div className="rounded-2xl p-3" style={{ background: T.card, border: `1px solid ${T.line}` }}>
+              <div className="flex items-center gap-1.5 mb-1"><Target size={13} color={T.wine} /><span className="text-xs font-bold" style={{ color: T.wineDeep }}>هدف</span></div>
+              <p className="text-xs" style={{ color: T.ink }}>{athlete.goal}</p>
+            </div>
+            {athlete.notes && (
+              <div className="rounded-2xl p-3" style={{ background: T.card, border: `1px solid ${T.line}` }}>
+                <div className="flex items-center gap-1.5 mb-1"><Ruler size={13} color={T.wine} /><span className="text-xs font-bold" style={{ color: T.wineDeep }}>یادداشت</span></div>
+                <p className="text-xs" style={{ color: T.ink }}>{athlete.notes}</p>
+              </div>
+            )}
+          </div>
+        )}
+        {tab === "assessment" && (cur ? <AssessmentTab cycle={cur} /> : <EmptyState icon={ClipboardList} text="ابتدا یک دوره شروع کنید." />)}
+        {tab === "workout" && (cur ? <WorkoutTab cycle={cur} onChange={updateCycle} /> : <EmptyState icon={Dumbbell} text="ابتدا یک دوره شروع کنید." />)}
+        {tab === "diet" && (cur ? <DietTab cycle={cur} onChange={updateCycle} /> : <EmptyState icon={Apple} text="ابتدا یک دوره شروع کنید." />)}
+        {tab === "history" && <HistoryTab athlete={athlete} onShare={setReporting} />}
+      </div>
+
+      {closing && cur && (
+        <CloseCycleModal cycle={cur} onClose={() => setClosing(false)} onConfirm={confirmClose} />
+      )}
+      {reporting && (
+        <ReportCard athlete={athlete} cycle={reporting} onClose={() => setReporting(null)} />
+      )}
+    </div>
+  );
+}
+
+/* ---------- root ---------- */
+function App() {
+  const [athletes, setAthletes] = useAthletes();
+  const [view, setView] = useState("dashboard");
+  const [selectedId, setSelectedId] = useState(null);
+
+  if (athletes === null) {
+    return (
+      <div className="w-full flex items-center justify-center" style={{ height: 640, background: T.paper }}>
+        <span className="text-sm" style={{ color: T.graphite }}>در حال بارگذاری...</span>
+      </div>
+    );
+  }
+
+  const athlete = athletes.find((a) => a.id === selectedId);
+
+  const saveAthlete = (a) => {
+    setAthletes((prev) => {
+      const exists = prev.some((p) => p.id === a.id);
+      return exists ? prev.map((p) => (p.id === a.id ? a : p)) : [...prev, a];
+    });
+    setSelectedId(a.id);
+    setView("athlete");
+  };
+
+  const updateAthlete = (a) => setAthletes((prev) => prev.map((p) => (p.id === a.id ? a : p)));
+
+  const startCycle = (prevCycle) => setView({ type: "newCycle", prevCycle });
+
+  const saveCycle = (cycleData) => {
+    const a = athletes.find((x) => x.id === selectedId);
+    updateAthlete({ ...a, cycles: [...a.cycles, cycleData] });
+    setView("athlete");
+  };
+
+  let screen;
+  if (view === "dashboard") {
+    screen = (
+      <Dashboard
+        athletes={athletes}
+        onOpen={(id) => { setSelectedId(id); setView("athlete"); }}
+        onAdd={() => setView("newAthlete")}
+      />
+    );
+  } else if (view === "newAthlete") {
+    screen = <AthleteForm initial={emptyAthlete()} onSave={saveAthlete} onCancel={() => setView("dashboard")} />;
+  } else if (view === "athlete" && athlete) {
+    screen = (
+      <AthleteDetail
+        athlete={athlete}
+        onBack={() => setView("dashboard")}
+        onUpdate={updateAthlete}
+        onStartCycle={startCycle}
+      />
+    );
+  } else if (typeof view === "object" && view.type === "newCycle" && athlete) {
+    screen = (
+      <CycleForm
+        athlete={athlete}
+        prevCycle={view.prevCycle}
+        onSave={saveCycle}
+        onCancel={() => setView("athlete")}
+      />
+    );
+  } else {
+    screen = <Dashboard athletes={athletes} onOpen={(id) => { setSelectedId(id); setView("athlete"); }} onAdd={() => setView("newAthlete")} />;
+  }
+
+  return (
+    <div dir="rtl" className="w-full flex items-center justify-center" style={{ background: "#EDE4E8", fontFamily: "Vazirmatn, Tahoma, sans-serif", minHeight: "100dvh" }}>
+      <div className="relative overflow-hidden w-full" style={{ maxWidth: 480, minHeight: "100dvh", background: T.paper }}>
+        {screen}
+      </div>
+    </div>
+  );
+}
+
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<App />);
+</script>
+</body>
+</html>
